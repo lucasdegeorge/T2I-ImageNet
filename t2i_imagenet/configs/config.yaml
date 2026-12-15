@@ -1,0 +1,89 @@
+# Training config shared by all experiments. Pick a model with `experiment=<name>`
+# (see configs/experiment/) and override anything from the command line, e.g.
+#   python t2i_imagenet/train.py experiment=sit_L_256_cutmix num_gpus=8 data.batch_size=128
+defaults:
+  - _self_
+  - experiment: sit_L_256_cutmix
+
+experiment_name: ${hydra:runtime.choices.experiment}
+output_dir: outputs/${experiment_name}
+ckpt_path: null  # resume a run from a Lightning checkpoint
+seed: 3407
+num_gpus: 1
+num_nodes: 1
+
+img_size: 256         # image resolution
+latent_resolution: 32 # img_size / 8 (SD-VAE)
+
+data:
+  _target_: t2i_imagenet.data.datamodule.TextLatentDataModule
+  # Local folder of .tar shards, webdataset URL pattern or hf://datasets/<repo_id> (space-separated list allowed)
+  train_shards: hf://datasets/arijitghosh/T2I-ImageNet-Normal
+  cutmix_shards: hf://datasets/arijitghosh/T2I-ImageNet-CutMix
+  train_dataset_size: 1281167
+  batch_size: 64  # per GPU
+  num_workers: 8
+  img_size: ${img_size}
+
+model:
+  _target_: t2i_imagenet.models.flow.FlowMatching
+  use_compile: true
+  ema_beta: 0.9999
+  ema_update_after_step: 10000
+  ema_update_every: 10
+  network:
+    _target_: t2i_imagenet.models.dit.DiTTextCond
+    num_blocks: 24   # SiT-L
+    embed_dim: 1024
+    num_heads: 16
+    patch_size: 2
+    in_channels: 4
+    resolution: ${latent_resolution}
+    num_text_refine_blocks: 4
+    num_text_tokens_per_sample: 256
+    num_text_registers: 16
+    text_embedding_dim: 2048
+    unconditional_drop_prob: 0.1
+    reward_keys: null
+  train_preprocessing:
+    _target_: t2i_imagenet.models.processing.TrainPreprocessing
+    time_threshold_for_cutmix: 0.6       # CutMix only for t <= 0.6 (t=0 is noise)
+    do_cutmix_above_threshold_proba: 0.25
+  optimizer:
+    _target_: torch.optim.AdamW
+    _partial_: true
+    lr: 2e-4
+    betas: [0.9, 0.95]
+    eps: 1e-8
+    weight_decay: 0.0
+  lr_scheduler:
+    _target_: t2i_imagenet.models.flow.WarmupConstantLR
+    _partial_: true
+    warmup_steps: 6260
+
+trainer:
+  _target_: lightning.pytorch.Trainer
+  accelerator: gpu
+  devices: ${num_gpus}
+  num_nodes: ${num_nodes}
+  precision: bf16-mixed
+  strategy: auto  # DDP when num_gpus > 1 or num_nodes > 1
+  max_steps: 400000
+  gradient_clip_val: 2.0
+  limit_val_batches: 0
+  default_root_dir: ${output_dir}
+  logger:  # set trainer.logger=false to disable
+    _target_: lightning.pytorch.loggers.WandbLogger
+    project: t2i_imagenet
+    name: ${experiment_name}
+    save_dir: ${output_dir}
+  callbacks:
+    - _target_: lightning.pytorch.callbacks.ModelCheckpoint
+      dirpath: ${output_dir}/checkpoints
+      every_n_train_steps: 25000
+      save_top_k: -1
+      save_last: true
+
+hydra:
+  run:
+    dir: ${output_dir}/hydra/${now:%Y-%m-%d_%H-%M-%S}

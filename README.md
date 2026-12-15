@@ -3,85 +3,100 @@
 # How far can we go with ImageNet for Text-to-Image generation?
 
 <a href="https://lucasdegeorge.github.io/" >Lucas Degeorge</a>, <a href="https://arijit-hub.github.io/" >Arijit Ghosh</a>, <a href="https://nicolas-dufour.github.io/" >Nicolas Dufour</a>, <a href="https://davidpicard.github.io/" >David Picard</a>, <a href="https://vicky.kalogeiton.info/" >Vicky Kalogeiton</a>
+
+**TMLR 2026**
+
+[Paper](https://arxiv.org/abs/2502.21318) | [Project page](https://lucasdegeorge.github.io/projects/t2i-imagenet/) | [Model (HF)](https://huggingface.co/Lucasdegeorge/T2I-ImageNet-SiT-H-512) | [Datasets (HF)](https://huggingface.co/arijitghosh/datasets)
 </div>
 
-![DED](/assets/teaser.png)
+![teaser](assets/teaser.png)
 
-This repo has the code for the paper "How far can we go with ImageNet for Text-to-Image generation?"
+Text-to-image models are usually trained on billions of web images. We show that **ImageNet alone** (1.2M images), enhanced with long synthetic captions (**text augmentation**, TA) and **CutMix** compositions (**image augmentation**, IA), is enough to train competitive text-to-image models: our best model matches FLUX on GenEval (0.67) with 1/1000th of the training images and 3x to 10x fewer parameters.
 
-The core idea is that text-to-image generation models traditionally rely on the assumption that larger datasets lead to better performance. We challenge this 'bigger is better' paradigm by demonstrating that training solely on the well-established ImageNet dataset can achieve surprisingly competitive results. Our approach not only matches but often surpasses the performance of models trained on much larger datasets, all while using significantly less computational resources. This paves the way for more reproducible and accessible research."
+This repo contains the code to use our models, retrain them, and rebuild the training data from ImageNet.
 
-Paper on Arxiv: https://arxiv.org/pdf/2502.21318
-
-Project website: https://lucasdegeorge.github.io/projects/t2i-imagenet/
-
-
-## Install 
-
-To install, first create a virtual environment with python (at least 3.9) and run 
+## Install
 
 ```bash
-pip install -e .
+pip install -e .            # inference
+pip install -e ".[train]"   # + training
 ```
 
-If you want to use the training pipeline (see [`training/README.md`](https://github.com/lucasdegeorge/T2I-ImageNet/blob/main/t2i_imagenet/training/README.md)):
+Install the PyTorch build that matches your CUDA version first.
 
-```bash
-pip install .[train]
-```
+## Pretrained model
 
-Depending on your CUDA version, be careful installing torch.
+| Model | Params | Res. | Recipe | GenEval | HF Hub |
+|---|---|---|---|---|---|
+| SiT-I H | 1.2B | 512 | TA + CutMix + MIRO | 0.67 | [`Lucasdegeorge/T2I-ImageNet-SiT-H-512`](https://huggingface.co/Lucasdegeorge/T2I-ImageNet-SiT-H-512) |
 
-
-## Pretrained models
-
-To use the pre-trained models, do the following:
 ```python
 from t2i_imagenet import T2IPipeline
-pipe = T2IPipeline("Lucasdegeorge/CAD-I").to("cuda")
-prompt = "An adorable otter, with its sleek, brown fur and bright, curious eyes, playfully interacts with a vibrant bunch of broccoli... "
-image = pipe(prompt, cfg=15)
+
+pipe = T2IPipeline.from_pretrained("Lucasdegeorge/T2I-ImageNet-SiT-H-512").to("cuda")
+prompt = "A playful dolphin leaps gracefully out of the sparkling turquoise waters, its sleek, gray body arcing through the air before diving back into the waves with a splash. Nearby, a classic wooden sailboat glides smoothly across the ocean, its white sails billowing in the breeze."
+images = pipe(prompt, cfg=10.0, num_steps=50, seed=3407)
+images[0].save("dolphin.png")
 ```
 
-Models are hosted in the HuggingFace Hub. Weights can be found at:
+Or from the command line: `python scripts/generate.py --model Lucasdegeorge/T2I-ImageNet-SiT-H-512 --prompt "..."`.
 
-- **CAD-I**: model trained with both **Text and Image Augmentation**: https://huggingface.co/Lucasdegeorge/CAD-I
+The settings above (50 Euler steps, CFG 10) are the ones used for the paper's evaluations. The model is conditioned on 7 reward scores ([MIRO](https://github.com/nicolas-dufour/miro)); by default all reward targets are set to 1 (best). You can change them, e.g. `pipe(prompt, reward_targets={"aesthetic_score": 0.5})`. Use `reward_guidance=False` to turn reward conditioning off.
 
-- **CAD-I_TA**: model trained with **Text Augmentation only**: https://huggingface.co/Lucasdegeorge/CAD-I_TA
+The full pipeline needs about 11 GB of GPU memory, or 6 GB in half precision with `pipe.to("cuda", torch.bfloat16)`.
 
-More details about the `T2IPipeline` are given in the [model card on HuggingFace](https://huggingface.co/Lucasdegeorge/CAD-I)
+**Prompts.** The models are trained on long, detailed LLaVA captions only and work best with similar prompts (2 to 5 descriptive sentences). Short prompts work, but not as well. For benchmarks (GenEval, DPGBench) we rewrite the prompts into long captions with Gemma 3 12B (see Appendix of the paper).
 
-### Prompts
+## Datasets
 
-Our models have been specifically trained to handle very long and detailed prompts. To get the best performance and results, we encourage you to use them with prompts that are rich in detail. Short or vague prompts may not fully utilize the model's capabilities.
-Example prompts: 
-```
-A majestic elephant stands tall and proud in the heart of the African savannah, its wrinkled, gray skin glistening under the intense afternoon sun. The elephant's large, flapping ears and long, sweeping trunk create a sense of grace and power as it gently sways, surveying the vast, golden grasslands stretching out before it. In the distance, a herd of zebras grazes peacefully, their stripes blending with the tall, dry grass. The scene is completed by a lone acacia tree silhouetted against the setting sun, casting long, dramatic shadows across the landscape.
-A classic film camera rests on a tripod, its worn leather strap and scratched metal body telling the story of countless adventures and captured moments. The camera is positioned in a scenic landscape, with rolling hills, a winding river, and a distant mountain range bathed in the soft, golden light of sunset. In the foreground, a wildflower meadow sways gently in the breeze, while the camera's lens captures the beauty and tranquility of the scene, preserving it for eternity.
-A graceful flamingo stands elegantly in the shallow waters of a tranquil lagoon, its vibrant pink feathers reflecting beautifully in the still water. The flamingo's long, slender legs and curved neck create a picture of poise and balance as it dips its beak into the water, searching for food. Behind the flamingo, a lush mangrove forest stretches out, its dense foliage providing a rich habitat for various wildlife. The scene is completed by a clear blue sky and the gentle rustling of leaves in the breeze
-A hearty, overstuffed sandwich sits on a wooden cutting board, its layers of fresh, crisp lettuce, juicy tomatoes, and thinly sliced deli meats peeking out from between two slices of golden-brown bread. The sandwich's tantalizing aroma fills the air, mingling with the scent of freshly baked bread and tangy mustard. In the background, a bustling deli comes to life, with shelves lined with jars of pickles, a gleaming meat slicer, and a chalkboard menu listing the day's specials. The scene is completed by the lively chatter of customers and the clinking of glasses.
-A stunning oil painting of a majestic tiger hangs on the wall of a dimly-lit art gallery, its vibrant colors and intricate details drawing the viewer in. The tiger's powerful, muscular body is depicted in mid-stride, its stripes blending seamlessly with the lush jungle foliage surrounding it. The painting captures the tiger's intense, amber eyes and the subtle play of light and shadow on its fur, creating a sense of depth and movement. The background features a dense canopy of trees and a cascading waterfall, adding to the wild, untamed atmosphere of the scene.
-A clever magpie perched on a rustic wooden fence post, its iridescent black and white feathers shimmering in the sunlight. The bird tilts its head, holding a shiny trinket in its beak, with a backdrop of a golden wheat field swaying gently in the breeze. A few more curios and found objects are scattered along the fence, hinting at the magpie's treasure trove hidden nearby. A clear blue sky with puffy white clouds completes the scenic countryside atmosphere.
-A playful dolphin leaps gracefully out of the sparkling turquoise waters, its sleek, gray body arcing through the air before diving back into the waves with a splash. Nearby, a classic wooden sailboat glides smoothly across the ocean, its white sails billowing in the breeze. The dolphin swims alongside the boat, its joyful antics mirrored by the shimmering sunlight dancing on the water's surface. The scene is completed by a clear blue sky and the distant horizon, where the sea meets the sky.
-```
+The ImageNet training sets with our long captions (TA), precomputed Flan-T5-XL embeddings and SD-VAE latents (256), as webdataset shards:
 
-## Text and Pixel Augmentation recipe
+- [`arijitghosh/T2I-ImageNet-Normal`](https://huggingface.co/datasets/arijitghosh/T2I-ImageNet-Normal): the 1.28M ImageNet training images
+- [`arijitghosh/T2I-ImageNet-CutMix`](https://huggingface.co/datasets/arijitghosh/T2I-ImageNet-CutMix): 1.28M CutMix images (CM<sup>all</sup> setting)
 
-See [`data_augmentations/README.md`](https://github.com/lucasdegeorge/T2I-ImageNet/blob/main/t2i_imagenet/data_augmentations/README.md)
+To rebuild them from ImageNet (CutMix, captioning, embeddings), or to add 512 latents and the MIRO reward scores, see [`scripts/data/README.md`](scripts/data/README.md).
 
 ## Training
 
-See [`training/README.md`](https://github.com/lucasdegeorge/T2I-ImageNet/blob/main/t2i_imagenet/training/README.md)
+Training uses [Hydra](https://hydra.cc) and [Lightning](https://lightning.ai). One config per model is in [`t2i_imagenet/configs/experiment`](t2i_imagenet/configs/experiment):
 
-## Citation
-If you happen to use this repo in your experiments, you can acknowledge us by citing the following paper:
+| Experiment | Model | Data |
+|---|---|---|
+| `sit_L_256_cutmix` | SiT-I L, 256, TA + CutMix | streamed from the HF datasets, works out of the box |
+| `sit_L_512_cutmix` | SiT-I L, 512, TA + CutMix | needs 512 latents |
+| `sit_H_512_cutmiro` | SiT-I H, 512, TA + CutMix + MIRO | needs 512 latents + reward scores |
 
-```bibtex
-@article{degeorge2025far,
-  title={How far can we go with ImageNet for Text-to-Image generation?},
-  author={Degeorge, Lucas and Ghosh, Arijit and Dufour, Nicolas and Picard, David and Kalogeiton, Vicky},
-  journal={arXiv preprint arXiv:2502.21318},
-  year={2025}
-}
+```bash
+# SiT-I L at 256 from the HF datasets, on 8 GPUs (paper: 16 GPUs x 64 = 1024 images per batch)
+python t2i_imagenet/train.py experiment=sit_L_256_cutmix num_gpus=8 data.batch_size=128
+
+# 512 models: point the data to your local shards (see scripts/data/README.md)
+python t2i_imagenet/train.py experiment=sit_H_512_cutmiro num_gpus=4 num_nodes=4 \
+    data.train_shards=/data/imagenet_512_miro/normal data.cutmix_shards=/data/imagenet_512_miro/cutmix \
+    data.bins_root_dir=/data/imagenet_512_miro/cutmix
 ```
 
+Streaming from the Hub is convenient but slow for long runs: you can download the datasets with `huggingface-cli download --repo-type dataset arijitghosh/T2I-ImageNet-Normal --local-dir ...` and pass the folder to `data.train_shards`.
+
+Checkpoints are saved every 25k steps in `outputs/<experiment>/checkpoints`. To use one with `T2IPipeline` (or push it to the Hub):
+
+```bash
+python scripts/convert_checkpoint.py --ckpt outputs/sit_L_256_cutmix/checkpoints/last.ckpt --out my_model
+```
+
+```python
+pipe = T2IPipeline.from_pretrained("my_model").to("cuda")
+```
+
+**Recipe.** SiT-I is a DiT/SiT backbone adapted to text: Flan-T5-XL embeddings refined by 4 time-conditioned self-attention blocks, image tokens attending to [image; text] tokens, RMS QK-norm and SwiGLU. It is trained with flow matching (logit-normal timesteps, Euler sampler) in the latent space of the SD-VAE. CutMix images are only used when the noise hides their composition boundaries: a sample is replaced by a CutMix one with probability p = 0.25 when t &le; 0.6 (t = 0 is pure noise). See the paper for details.
+
+## Citation
+
+```bibtex
+@article{degeorge2026farimagenettexttoimagegeneration,
+    title   = {How far can we go with ImageNet for Text-to-Image generation?},
+    author  = {Lucas Degeorge and Arijit Ghosh and Nicolas Dufour and David Picard and Vicky Kalogeiton},
+    journal = {Transactions on Machine Learning Research},
+    year    = {2026},
+}
+```

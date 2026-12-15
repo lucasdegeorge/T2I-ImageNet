@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "t2i_imagenet"
+version = "2.0.0"
+description = "How far can we go with ImageNet for Text-to-Image generation? (TMLR 2026)"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Lucas Degeorge" }, { name = "Arijit Ghosh" }]
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.4",
+    "torchvision",
+    "numpy",
+    "einops",
+    "transformers>=4.40",
+    "sentencepiece",
+    "accelerate",
+    "diffusers>=0.27",
+    "huggingface_hub",
+    "safetensors",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+train = ["lightning>=2.2", "hydra-core>=1.3", "webdataset>=0.2.86", "ema-pytorch>=0.7", "wandb"]
+
+[tool.setuptools.packages.find]
+include = ["t2i_imagenet*"]
+
+[tool.setuptools.package-data]
+t2i_imagenet = ["assets/*.npy", "configs/*.yaml", "configs/**/*.yaml"]

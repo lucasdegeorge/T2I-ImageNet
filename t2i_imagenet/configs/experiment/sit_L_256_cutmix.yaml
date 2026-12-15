@@ -1,0 +1,13 @@
+# @package _global_
+# SiT-I L, 256x256, TA + CutMix (paper Table "Scaling to bigger models", GenEval 0.61).
+# Trains directly from the HuggingFace datasets (streamed). Paper setup: 16 GPUs x 64 = 1024 global batch.
+img_size: 256
+latent_resolution: 32
+
+data:
+  train_shards: hf://datasets/arijitghosh/T2I-ImageNet-Normal
+  cutmix_shards: hf://datasets/arijitghosh/T2I-ImageNet-CutMix
+  batch_size: 64
+
+trainer:
+  max_steps: 400000

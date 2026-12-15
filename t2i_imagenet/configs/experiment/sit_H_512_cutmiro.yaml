@@ -1,0 +1,35 @@
+# @package _global_
+# SiT-I H, 512x512 from scratch, TA + CutMix + MIRO reward conditioning: our best model
+# (GenEval 0.67, released as Lucasdegeorge/T2I-ImageNet-SiT-H-512, step 375k).
+# Needs 512 latents and the 7 reward scores in each sample's json (scripts/data/README.md), and the
+# reward bins cache built from both datasets (scripts/data/build_coherence_bins.py --num_bins 16).
+# Paper setup: 16 GPUs x 16 = 256 global batch.
+img_size: 512
+latent_resolution: 64
+
+data:
+  train_shards: /path/to/imagenet_512_miro/normal
+  cutmix_shards: /path/to/imagenet_512_miro/cutmix
+  batch_size: 16
+  reward_keys: ${model.network.reward_keys}
+  bins_root_dir: /path/to/imagenet_512_miro/cutmix
+  num_bins: 16
+
+model:
+  network:
+    num_blocks: 32   # SiT-H
+    embed_dim: 1280
+    num_heads: 16
+    reward_keys:
+      - clip_score
+      - aesthetic_score
+      - image_reward_score
+      - pick_a_score_score
+      - hpsv2_score
+      - vqa_score
+      - sciscore_score
+    reward_dropout: 0.8
+    reward_scaling_factor: 1000.0
+
+trainer:
+  max_steps: 800000

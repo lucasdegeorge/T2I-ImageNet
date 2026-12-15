@@ -1,0 +1,14 @@
+# @package _global_
+# SiT-I L, 512x512 from scratch, TA + CutMix.
+# Needs 512 latents: run scripts/data/create_wds.py --vae_size 512 on the HF shards (or raw ImageNet).
+# Paper setup: 16 GPUs x 32 = 512 global batch.
+img_size: 512
+latent_resolution: 64
+
+data:
+  train_shards: /path/to/imagenet_512/normal
+  cutmix_shards: /path/to/imagenet_512/cutmix
+  batch_size: 32
+
+trainer:
+  max_steps: 800000
